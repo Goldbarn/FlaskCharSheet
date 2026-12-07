@@ -1,0 +1,418 @@
+{% extends "base.html" %}
+{% block title %}Character Sheet{% endblock %}
+{% block main_class %}sheet-page{% endblock %}
+{% block styles %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='character-sheet.css') }}">
+    <script src="{{ url_for('static', filename='character-sheet.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+    <h1>{{ "Edit Character" if character_id is not none else "New Character" }}</h1>
+
+    {% if error %}
+        <p role="alert">{{ error }}</p>
+    {% elif saved %}
+        <p role="status">Character saved.</p>
+    {% endif %}
+
+    <div class="sheet-toolbar">
+        <p id="sheet-storage-status" role="alert" hidden></p>
+        <button type="submit" form="character-form">Save Character</button>
+    </div>
+    <noscript><p>Enable JavaScript to keep the extra fields in this browser.</p></noscript>
+    <div class="sheet-scroll" role="region" aria-label="Character sheet" tabindex="0">
+        <form class="charsheet" method="post" id="character-form" data-player-id="{{ session.player_id }}" data-character-id="{{ character_id if character_id is not none else '' }}">
+          <input type="hidden" name="form_token" value="{{ session.form_token }}">
+          <header>
+            <section class="charname">
+              <label for="charname">Character Name</label>
+              <input id="charname" name="name" value="{{ character.name }}" maxlength="30" required>
+            </section>
+            <section class="misc">
+              {% set classes = subclasses|groupby('c_id') %}
+              <ul>
+                <li>
+                  <label for="race_id">Race</label>
+                  <select id="race_id" name="race_id" required>
+                    <option value="">Choose a race</option>
+                    {% for race in races %}
+                      <option value="{{ race.race_id }}"{% if character.race_id|string == race.race_id|string %} selected{% endif %}>{{ race.name }}</option>
+                    {% endfor %}
+                  </select>
+                </li>
+                <li class="class-choice" hidden>
+                  <label for="class_id">Class</label>
+                  <select id="class_id" name="class_id" disabled required>
+                    <option value="">Choose a class</option>
+                    {% for class_id, choices in classes %}
+                      <option value="{{ class_id }}"{% if character.class_id|string == class_id|string %} selected{% endif %}>{{ choices[0].class_name }}</option>
+                    {% endfor %}
+                  </select>
+                </li>
+                <li>
+                  <label for="subclass_id">Subclass</label>
+                  <select id="subclass_id" name="subclass_id" required>
+                    <option value="">Choose a subclass</option>
+                    {% for class_id, choices in classes %}
+                      <optgroup label="{{ choices[0].class_name }}" data-class-id="{{ class_id }}">
+                        {% for subclass in choices %}
+                          <option value="{{ subclass.sc_id }}"{% if character.subclass_id|string == subclass.sc_id|string %} selected{% endif %}>{{ subclass.name }}</option>
+                        {% endfor %}
+                      </optgroup>
+                    {% endfor %}
+                  </select>
+                </li>
+                <li>
+                  <label for="gp">Gold (GP)</label>
+                  <input id="gp" aria-label="Gold pieces" name="money" type="number" value="{{ character.money }}" min="-2147483648" max="2147483647" required>
+                </li>
+                <li>
+                  <label for="background">Background</label><input id="background" name="background" placeholder="Acolyte" data-browser-field />
+                </li>
+                <li>
+                  <label for="playername">Player Name</label><input id="playername" name="playername" placeholder="Player McPlayerface" data-browser-field>
+                </li>
+                <li>
+                  <label for="alignment">Alignment</label><input id="alignment" name="alignment" placeholder="Lawful Good" data-browser-field />
+                </li>
+                <li>
+                  <label for="experiencepoints">Experience Points</label><input id="experiencepoints" name="experiencepoints" placeholder="3240" data-browser-field />
+                </li>
+              </ul>
+            </section>
+          </header>
+          <div class="sheet-body">
+            <section>
+              <section class="attributes">
+                <div class="scores">
+                  <ul>
+                    <li>
+                      <div class="score">
+                        <label for="Strengthscore">Strength</label><input id="Strengthscore" name="strength" type="number" value="{{ character.strength }}" min="-2147483648" max="2147483647" required>
+                      </div>
+                      <div class="modifier">
+                        <input name="Strengthmod" aria-label="Strength modifier" placeholder="+0" data-browser-field />
+                      </div>
+                    </li>
+                    <li>
+                      <div class="score">
+                        <label for="Dexterityscore">Dexterity</label><input id="Dexterityscore" name="dexterity" type="number" value="{{ character.dexterity }}" min="-2147483648" max="2147483647" required>
+                      </div>
+                      <div class="modifier">
+                        <input name="Dexteritymod" aria-label="Dexterity modifier" placeholder="+0" data-browser-field />
+                      </div>
+                    </li>
+                    <li>
+                      <div class="score">
+                        <label for="Constitutionscore">Constitution</label><input id="Constitutionscore" name="constitution" type="number" value="{{ character.constitution }}" min="-2147483648" max="2147483647" required>
+                      </div>
+                      <div class="modifier">
+                        <input name="Constitutionmod" aria-label="Constitution modifier" placeholder="+0" data-browser-field />
+                      </div>
+                    </li>
+                    <li>
+                      <div class="score">
+                        <label for="Intelligencescore">Intelligence</label><input id="Intelligencescore" name="intelligence" type="number" value="{{ character.intelligence }}" min="-2147483648" max="2147483647" required>
+                      </div>
+                      <div class="modifier">
+                        <input name="Intelligencemod" aria-label="Intelligence modifier" placeholder="+0" data-browser-field />
+                      </div>
+                    </li>
+                    <li>
+                      <div class="score">
+                        <label for="Wisdomscore">Wisdom</label><input id="Wisdomscore" name="wisdom" type="number" value="{{ character.wisdom }}" min="-2147483648" max="2147483647" required>
+                      </div>
+                      <div class="modifier">
+                        <input name="Wisdommod" aria-label="Wisdom modifier" placeholder="+0" data-browser-field />
+                      </div>
+                    </li>
+                    <li>
+                      <div class="score">
+                        <label for="Charismascore">Charisma</label><input id="Charismascore" name="charisma" type="number" value="{{ character.charisma }}" min="-2147483648" max="2147483647" required>
+                      </div>
+                      <div class="modifier">
+                        <input name="Charismamod" aria-label="Charisma modifier" placeholder="+0" data-browser-field />
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+                <div class="attr-applications">
+                  <div class="inspiration box">
+                    <div class="label-container">
+                      <label for="inspiration">Inspiration</label>
+                    </div>
+                    <input id="inspiration" name="inspiration" type="checkbox" data-browser-field />
+                  </div>
+                  <div class="proficiencybonus box">
+                    <div class="label-container">
+                      <label for="proficiencybonus">Proficiency Bonus</label>
+                    </div>
+                    <input id="proficiencybonus" name="proficiencybonus" placeholder="+2" data-browser-field />
+                  </div>
+                  <div class="saves list-section box">
+                    <ul>
+                      <li>
+                        <label for="Strength-save">Strength</label><input id="Strength-save" name="Strength-save" aria-label="Strength saving throw" placeholder="+0" type="text" data-browser-field /><input name="Strength-save-prof" aria-label="Strength save proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Dexterity-save">Dexterity</label><input id="Dexterity-save" name="Dexterity-save" aria-label="Dexterity saving throw" placeholder="+0" type="text" data-browser-field /><input name="Dexterity-save-prof" aria-label="Dexterity save proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Constitution-save">Constitution</label><input id="Constitution-save" name="Constitution-save" aria-label="Constitution saving throw" placeholder="+0" type="text" data-browser-field /><input name="Constitution-save-prof" aria-label="Constitution save proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Wisdom-save">Wisdom</label><input id="Wisdom-save" name="Wisdom-save" aria-label="Wisdom saving throw" placeholder="+0" type="text" data-browser-field /><input name="Wisdom-save-prof" aria-label="Wisdom save proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Intelligence-save">Intelligence</label><input id="Intelligence-save" name="Intelligence-save" aria-label="Intelligence saving throw" placeholder="+0" type="text" data-browser-field /><input name="Intelligence-save-prof" aria-label="Intelligence save proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Charisma-save">Charisma</label><input id="Charisma-save" name="Charisma-save" aria-label="Charisma saving throw" placeholder="+0" type="text" data-browser-field /><input name="Charisma-save-prof" aria-label="Charisma save proficiency" type="checkbox" data-browser-field />
+                      </li>
+                    </ul>
+                    <div class="label">
+                      Saving Throws
+                    </div>
+                  </div>
+                  <div class="skills list-section box">
+                    <ul>
+                      <li>
+                        <label for="Acrobatics">Acrobatics <span class="skill">(Dex)</span></label><input id="Acrobatics" name="Acrobatics" placeholder="+0" type="text" data-browser-field /><input name="Acrobatics-prof" aria-label="Acrobatics proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Animal-Handling">Animal Handling <span class="skill">(Wis)</span></label><input id="Animal-Handling" name="Animal Handling" placeholder="+0" type="text" data-browser-field /><input name="Animal Handling-prof" aria-label="Animal Handling proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Arcana">Arcana <span class="skill">(Int)</span></label><input id="Arcana" name="Arcana" placeholder="+0" type="text" data-browser-field /><input name="Arcana-prof" aria-label="Arcana proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Athletics">Athletics <span class="skill">(Str)</span></label><input id="Athletics" name="Athletics" placeholder="+0" type="text" data-browser-field /><input name="Athletics-prof" aria-label="Athletics proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Deception">Deception <span class="skill">(Cha)</span></label><input id="Deception" name="Deception" placeholder="+0" type="text" data-browser-field /><input name="Deception-prof" aria-label="Deception proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="History">History <span class="skill">(Int)</span></label><input id="History" name="History" placeholder="+0" type="text" data-browser-field /><input name="History-prof" aria-label="History proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Insight">Insight <span class="skill">(Wis)</span></label><input id="Insight" name="Insight" placeholder="+0" type="text" data-browser-field /><input name="Insight-prof" aria-label="Insight proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Intimidation">Intimidation <span class="skill">(Cha)</span></label><input id="Intimidation" name="Intimidation" placeholder="+0" type="text" data-browser-field /><input name="Intimidation-prof" aria-label="Intimidation proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Investigation">Investigation <span class="skill">(Int)</span></label><input id="Investigation" name="Investigation" placeholder="+0" type="text" data-browser-field /><input name="Investigation-prof" aria-label="Investigation proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Medicine">Medicine <span class="skill">(Wis)</span></label><input id="Medicine" name="Medicine" placeholder="+0" type="text" data-browser-field /><input name="Medicine-prof" aria-label="Medicine proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Nature">Nature <span class="skill">(Int)</span></label><input id="Nature" name="Nature" placeholder="+0" type="text" data-browser-field /><input name="Nature-prof" aria-label="Nature proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Perception">Perception <span class="skill">(Wis)</span></label><input id="Perception" name="Perception" placeholder="+0" type="text" data-browser-field /><input name="Perception-prof" aria-label="Perception proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Performance">Performance <span class="skill">(Cha)</span></label><input id="Performance" name="Performance" placeholder="+0" type="text" data-browser-field /><input name="Performance-prof" aria-label="Performance proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Persuasion">Persuasion <span class="skill">(Cha)</span></label><input id="Persuasion" name="Persuasion" placeholder="+0" type="text" data-browser-field /><input name="Persuasion-prof" aria-label="Persuasion proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Religion">Religion <span class="skill">(Int)</span></label><input id="Religion" name="Religion" placeholder="+0" type="text" data-browser-field /><input name="Religion-prof" aria-label="Religion proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Sleight-of-Hand">Sleight of Hand <span class="skill">(Dex)</span></label><input id="Sleight-of-Hand" name="Sleight of Hand" placeholder="+0" type="text" data-browser-field /><input name="Sleight of Hand-prof" aria-label="Sleight of Hand proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Stealth">Stealth <span class="skill">(Dex)</span></label><input id="Stealth" name="Stealth" placeholder="+0" type="text" data-browser-field /><input name="Stealth-prof" aria-label="Stealth proficiency" type="checkbox" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="Survival">Survival <span class="skill">(Wis)</span></label><input id="Survival" name="Survival" placeholder="+0" type="text" data-browser-field /><input name="Survival-prof" aria-label="Survival proficiency" type="checkbox" data-browser-field />
+                      </li>
+                    </ul>
+                    <div class="label">
+                      Skills
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <div class="passive-perception box">
+                <div class="label-container">
+                  <label for="passiveperception">Passive Wisdom (Perception)</label>
+                </div>
+                <input id="passiveperception" name="passiveperception" placeholder="10" data-browser-field />
+              </div>
+              <div class="otherprofs box textblock">
+                <label for="otherprofs">Other Proficiencies and Languages</label><textarea id="otherprofs" name="otherprofs" data-browser-field></textarea>
+              </div>
+            </section>
+            <section>
+              <section class="combat">
+                <div class="armorclass">
+                  <div>
+                    <label for="ac">Armor Class</label><input id="ac" name="ac" placeholder="10" type="text" data-browser-field />
+                  </div>
+                </div>
+                <div class="initiative">
+                  <div>
+                    <label for="initiative">Initiative</label><input id="initiative" name="initiative" placeholder="+0" type="text" data-browser-field />
+                  </div>
+                </div>
+                <div class="speed">
+                  <div>
+                    <label for="speed">Speed</label><input id="speed" name="speed" placeholder="30" type="text" data-browser-field />
+                  </div>
+                </div>
+                <div class="hp">
+                  <div class="regular">
+                    <div class="max">
+                      <label for="maxhp">Hit Point Maximum</label><input id="maxhp" name="maxhp" placeholder="10" type="text" data-browser-field />
+                    </div>
+                    <div class="current">
+                      <label for="currenthp">Current Hit Points</label><input id="currenthp" name="currenthp" type="text" data-browser-field />
+                    </div>
+                  </div>
+                  <div class="temporary">
+                    <label for="temphp">Temporary Hit Points</label><input id="temphp" name="temphp" type="text" data-browser-field />
+                  </div>
+                </div>
+                <div class="hitdice">
+                  <div>
+                    <div class="total">
+                      <label for="totalhd">Total</label><input id="totalhd" name="totalhd" placeholder="2d10" type="text" data-browser-field />
+                    </div>
+                    <div class="remaining">
+                      <label for="remaininghd">Hit Dice</label><input id="remaininghd" name="remaininghd" type="text" data-browser-field />
+                    </div>
+                  </div>
+                </div>
+                <div class="deathsaves">
+                  <div>
+                    <div class="label">
+                      <label>Death Saves</label>
+                    </div>
+                    <div class="marks">
+                      <div class="deathsuccesses">
+                        <label>Successes</label>
+                        <div class="bubbles">
+                          <input name="deathsuccess1" aria-label="Death save success 1" type="checkbox" data-browser-field />
+                          <input name="deathsuccess2" aria-label="Death save success 2" type="checkbox" data-browser-field />
+                          <input name="deathsuccess3" aria-label="Death save success 3" type="checkbox" data-browser-field />
+                        </div>
+                      </div>
+                      <div class="deathfails">
+                        <label>Failures</label>
+                        <div class="bubbles">
+                          <input name="deathfail1" aria-label="Death save failure 1" type="checkbox" data-browser-field />
+                          <input name="deathfail2" aria-label="Death save failure 2" type="checkbox" data-browser-field />
+                          <input name="deathfail3" aria-label="Death save failure 3" type="checkbox" data-browser-field />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <section class="attacksandspellcasting">
+                <div>
+                  <label>Attacks &amp; Spellcasting</label>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>
+                          Name
+                        </th>
+                        <th>
+                          Atk Bonus
+                        </th>
+                        <th>
+                          Damage/Type
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>
+                          <input name="atkname1" aria-label="Attack 1 name" type="text" data-browser-field />
+                        </td>
+                        <td>
+                          <input name="atkbonus1" aria-label="Attack 1 bonus" type="text" data-browser-field />
+                        </td>
+                        <td>
+                          <input name="atkdamage1" aria-label="Attack 1 damage and type" type="text" data-browser-field />
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <input name="atkname2" aria-label="Attack 2 name" type="text" data-browser-field />
+                        </td>
+                        <td>
+                          <input name="atkbonus2" aria-label="Attack 2 bonus" type="text" data-browser-field />
+                        </td>
+                        <td>
+                          <input name="atkdamage2" aria-label="Attack 2 damage and type" type="text" data-browser-field />
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <input name="atkname3" aria-label="Attack 3 name" type="text" data-browser-field />
+                        </td>
+                        <td>
+                          <input name="atkbonus3" aria-label="Attack 3 bonus" type="text" data-browser-field />
+                        </td>
+                        <td>
+                          <input name="atkdamage3" aria-label="Attack 3 damage and type" type="text" data-browser-field />
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <textarea name="attack-notes" aria-label="Attack and spellcasting notes" data-browser-field></textarea>
+                </div>
+              </section>
+              <section class="equipment">
+                <div>
+                  <label>Equipment</label>
+                  <div class="money">
+                    <ul>
+                      <li>
+                        <label for="cp">cp</label><input id="cp" name="cp" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="sp">sp</label><input id="sp" name="sp" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="ep">ep</label><input id="ep" name="ep" data-browser-field />
+                      </li>
+                      <li>
+                        <label for="pp">pp</label><input id="pp" name="pp" data-browser-field />
+                      </li>
+                    </ul>
+                  </div>
+                  <textarea name="equipment-notes" aria-label="Equipment list" placeholder="Equipment list here" data-browser-field></textarea>
+                </div>
+              </section>
+            </section>
+            <section>
+              <section class="flavor">
+                <div class="personality">
+                  <label for="personality">Personality</label><textarea id="personality" name="personality" data-browser-field></textarea>
+                </div>
+                <div class="ideals">
+                  <label for="ideals">Ideals</label><textarea id="ideals" name="ideals" data-browser-field></textarea>
+                </div>
+                <div class="bonds">
+                  <label for="bonds">Bonds</label><textarea id="bonds" name="bonds" data-browser-field></textarea>
+                </div>
+                <div class="flaws">
+                  <label for="flaws">Flaws</label><textarea id="flaws" name="flaws" data-browser-field></textarea>
+                </div>
+              </section>
+              <section class="features">
+                <div>
+                  <label for="features">Features &amp; Traits</label><textarea id="features" name="features" data-browser-field></textarea>
+                </div>
+              </section>
+            </section>
+          </div>
+        </form>
+    </div>
+{% endblock %}

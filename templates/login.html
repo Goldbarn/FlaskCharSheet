@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ "Create Account" if registering else "Log In" }}{% endblock %}
+{% block main_class %}auth{% endblock %}
+{% block content %}
+    <h1>{{ "Create Account" if registering else "Log In" }}</h1>
+
+    {% if error %}
+        <p role="alert">{{ error }}</p>
+    {% endif %}
+
+    <form method="post">
+        <input type="hidden" name="form_token" value="{{ session.form_token }}">
+        <p>
+            <label for="username">Username</label>
+            <input id="username" name="username" value="{{ username }}" maxlength="50" autocomplete="username" required>
+        </p>
+        <p>
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" maxlength="256" autocomplete="{{ 'new-password' if registering else 'current-password' }}" required>
+        </p>
+        <div class="auth-action">
+            <button type="submit">{{ "Create Account" if registering else "Log In" }}</button>
+        </div>
+    </form>
+
+{% endblock %}

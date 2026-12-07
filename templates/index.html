@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}My Characters{% endblock %}
+{% block content %}
+    <h1>My Characters</h1>
+    <p>Signed in as {{ username }}</p>
+
+    {% if characters %}
+        <ul>
+            {% for character in characters %}
+                <li><a href="{{ url_for('character_sheet', character_id=character.b_id) }}">{{ character.name }}</a></li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>No characters yet.</p>
+    {% endif %}
+
+{% endblock %}
