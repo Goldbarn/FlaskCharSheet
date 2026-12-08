@@ -19,8 +19,8 @@ def login():
     cursor.execute(
       """
       SELECT p.p_id, p.username
-      FROM player AS p
-      JOIN account AS a ON a.a_id = p.a_id
+      FROM Player AS p
+      JOIN Account AS a ON a.a_id = p.a_id
       WHERE p.username = %s AND a.password = %s
       """,
       (username, password),
@@ -45,7 +45,7 @@ def register():
 
     connection = get_db_connection()
     cursor = connection.cursor(dictionary=True)
-    cursor.execute("SELECT p_id FROM player WHERE username = %s", (username,))
+    cursor.execute("SELECT p_id FROM Player WHERE username = %s", (username,))
     if cursor.fetchone():
       cursor.close()
       connection.close()
