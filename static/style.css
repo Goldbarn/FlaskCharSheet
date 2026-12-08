@@ -49,6 +49,37 @@ nav {
 nav a { color: inherit; }
 nav form { margin: 0; }
 
+.character-list {
+    padding: 0;
+    list-style: none;
+}
+
+.character-list li {
+    border-bottom: 1px solid #c9ae81;
+}
+
+.character-list a {
+    display: block;
+    padding: .55rem 0;
+    text-decoration: none;
+}
+
+.database-skills,
+.database-spells ul,
+.database-inventory {
+    margin: 0;
+    padding-left: 1.15rem;
+}
+
+.database-spells,
+.database-inventory {
+    margin: .35rem 0;
+}
+
+.database-inventory {
+    font-size: 11px;
+}
+
 .layout > main {
     width: min(42rem, calc(100% - 2rem));
     margin: 3rem auto;

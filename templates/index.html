@@ -5,9 +5,11 @@
     <p>Signed in as {{ username }}</p>
 
     {% if characters %}
-        <ul>
+        <ul class="character-list">
             {% for character in characters %}
-                <li><a href="{{ url_for('character_sheet', character_id=character.b_id) }}">{{ character.name }}</a></li>
+                <li>
+                    <a href="{{ url_for('character_sheet', character_id=character.b_id) }}">{{ character.name }}</a>
+                </li>
             {% endfor %}
         </ul>
     {% else %}
