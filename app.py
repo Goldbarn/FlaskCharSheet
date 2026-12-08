@@ -2,7 +2,7 @@ from flask import Flask, redirect, render_template, request, session, url_for
 from database import get_db_connection
 
 app = Flask(__name__)
-app.secret_key = 1
+app.secret_key = "my_secret_key"
 
 @app.route("/")
 def index():
@@ -76,6 +76,28 @@ def register():
     return redirect(url_for("login"))
     
   return render_template('login.html', registering=True, error=None, username="")
+
+@app.route("/main")
+def main():
+  if "player_id" not in session:
+    return redirect(url_for("login"))
+
+  return render_template(
+    "base.html",
+    username=session["username"]
+  )
+
+@app.route("/character_sheet")
+def character_sheet():
+  if "player_id" not in session:
+    return redirect(url_for("login"))
+
+  return render_template("charSheet.html")
+
+@app.route("/logout", methods=["POST"])
+def logout():
+  session.clear()
+  return redirect(url_for("login"))
 
 if __name__ == '__main__':  
 
