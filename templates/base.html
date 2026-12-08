@@ -16,6 +16,8 @@
                 {% if session.get('player_id') %}
                     <a href="{{ url_for('main') }}">My Characters</a>
                     <a href="{{ url_for('character_sheet') }}">Add a Character</a>
+                    <a href="{{ url_for('catalog') }}">Item Catalog</a>
+                    <a href="{{ url_for('account') }}">Account</a>
                     <form method="post" action="{{ url_for('logout') }}">
                         <input type="hidden" name="form_token" value="{{ session.form_token }}">
                         <button type="submit">Log Out</button>

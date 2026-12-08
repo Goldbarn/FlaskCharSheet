@@ -5,9 +5,15 @@
     <p>Signed in as {{ username }}</p>
 
     {% if characters %}
-        <ul>
+        <ul class="character-list">
             {% for character in characters %}
-                <li><a href="{{ url_for('character_sheet', character_id=character.b_id) }}">{{ character.name }}</a></li>
+                <li>
+                    <a href="{{ url_for('character_sheet', character_id=character.b_id) }}">{{ character.name }}</a>
+                    <form method="post" action="{{ url_for('delete_character', character_id=character.b_id) }}" onsubmit="return confirm('Delete this character?');">
+                        <input type="hidden" name="form_token" value="{{ session.form_token }}">
+                        <button type="submit">Delete</button>
+                    </form>
+                </li>
             {% endfor %}
         </ul>
     {% else %}
