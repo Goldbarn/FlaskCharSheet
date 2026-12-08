@@ -1,7 +1,7 @@
 import secrets
 
 from flask import Flask, abort, redirect, render_template, request, session, url_for
-from database import get_db_connection
+import repository
 
 app = Flask(__name__)
 app.secret_key = "my_secret_key"
@@ -46,37 +46,6 @@ def valid_form_token():
     return request.form.get("form_token") == session.get("form_token")
 
 
-def ability_modifier(score):
-    return (score - 10) // 2
-
-
-def signed(value):
-    return f"+{value}" if value >= 0 else str(value)
-
-
-def empty_character():
-    return {
-        "name": "",
-        "race_id": None,
-        "class_id": None,
-        "subclass_id": None,
-        "money": 0,
-        "strength": 10,
-        "dexterity": 10,
-        "constitution": 10,
-        "intelligence": 10,
-        "wisdom": 10,
-        "charisma": 10,
-    }
-
-
-def close(cursor=None, connection=None):
-    if cursor:
-        cursor.close()
-    if connection:
-        connection.close()
-
-
 @app.route("/")
 def index():
     if "player_id" not in session:
@@ -91,23 +60,12 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
 
-        connection = get_db_connection()
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute(
-            """
-            SELECT p.p_id, p.username
-            FROM Player AS p
-            JOIN Account AS a ON a.a_id = p.a_id
-            WHERE p.username = %s AND a.password = %s
-            """,
-            (username, password),
-        )
-        player = cursor.fetchone()
-        close(cursor, connection)
+        player = repository.login(username, password)
 
         if player:
             session.clear()
             session["player_id"] = player["p_id"]
+            session["account_id"] = player["a_id"]
             session["username"] = player["username"]
             ensure_form_token()
             return redirect(url_for("main"))
@@ -123,28 +81,8 @@ def register():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
 
-        connection = get_db_connection()
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("SELECT p_id FROM Player WHERE username = %s", (username,))
-        if cursor.fetchone():
-            close(cursor, connection)
+        if not repository.create_player(username, password):
             return render_template("login.html", registering=True, error="Username already taken.", username=username)
-
-        cursor.execute("SELECT COALESCE(MAX(a_id), 0) + 1 AS next_id FROM Account")
-        account_id = cursor.fetchone()["next_id"]
-        cursor.execute("SELECT COALESCE(MAX(p_id), 0) + 1 AS next_id FROM Player")
-        player_id = cursor.fetchone()["next_id"]
-
-        try:
-            cursor.execute("START TRANSACTION")
-            cursor.execute("INSERT INTO Account (a_id, password) VALUES (%s, %s)", (account_id, password))
-            cursor.execute("INSERT INTO Player (p_id, a_id, username) VALUES (%s, %s, %s)", (player_id, account_id, username))
-            connection.commit()
-        except Exception:
-            connection.rollback()
-            raise
-        finally:
-            close(cursor, connection)
 
         return redirect(url_for("login"))
 
@@ -157,109 +95,56 @@ def main():
         return redirect(url_for("login"))
 
     ensure_form_token()
-    connection = get_db_connection()
-    cursor = connection.cursor(dictionary=True)
-    cursor.execute(
-        "SELECT b_id, name FROM Base WHERE p_id = %s ORDER BY name",
-        (session["player_id"],),
-    )
-    characters = cursor.fetchall()
-    close(cursor, connection)
+    characters = repository.list_characters(session["player_id"])
 
     return render_template("index.html", username=session["username"], characters=characters)
 
 
-def load_sheet_choices(cursor):
-    cursor.execute("SELECT race_id, name FROM Race ORDER BY name")
-    races = cursor.fetchall()
-
-    cursor.execute(
-        """
-        SELECT sc.sc_id, sc.c_id, sc.name,
-               c.name AS class_name
-        FROM Subclass AS sc
-        JOIN Class AS c ON c.c_id = sc.c_id
-        ORDER BY c.name, sc.name
-        """
-    )
-    subclasses = cursor.fetchall()
-
-    cursor.execute("SELECT skill_id, name FROM Skill ORDER BY name")
-    skills = cursor.fetchall()
-    return races, subclasses, skills
+def load_sheet_choices():
+    races = repository.list_races()
+    subclasses = repository.list_all_subclasses()
+    classes = repository.list_classes()
+    return races, subclasses, classes
 
 
 def load_sheet_data(character_id=None):
-    connection = get_db_connection()
-    cursor = connection.cursor(dictionary=True)
-
-    races, subclasses, skills = load_sheet_choices(cursor)
+    races, subclasses, classes = load_sheet_choices()
 
     if character_id:
-        cursor.execute(
-            "SELECT * FROM Base WHERE b_id = %s AND p_id = %s",
-            (character_id, session["player_id"]),
-        )
-        character = cursor.fetchone()
+        character = repository.get_character(character_id, session["player_id"])
         if not character:
-            close(cursor, connection)
             abort(404)
     else:
-        character = empty_character()
+        character = {
+            "name": "",
+            "race_id": None,
+            "class_id": None,
+            "subclass_id": None,
+            "money": 0,
+            "strength": 10,
+            "dexterity": 10,
+            "constitution": 10,
+            "intelligence": 10,
+            "wisdom": 10,
+            "charisma": 10,
+        }
 
     class_id = character.get("class_id")
     subclass_id = character.get("subclass_id")
 
     if subclass_id:
-        cursor.execute("SELECT c_id FROM Subclass WHERE sc_id = %s", (subclass_id,))
-        subclass = cursor.fetchone()
+        subclass = repository.get_subclass(subclass_id)
         if subclass:
             class_id = subclass["c_id"]
 
-    granted_skill_ids = set()
-    if class_id:
-        cursor.execute("SELECT skill_id FROM ClassSkill WHERE c_id = %s", (class_id,))
-        granted_skill_ids.update(row["skill_id"] for row in cursor.fetchall())
-    if subclass_id:
-        cursor.execute("SELECT skill_id FROM SubclassSkill WHERE sc_id = %s", (subclass_id,))
-        granted_skill_ids.update(row["skill_id"] for row in cursor.fetchall())
-
-    spell_names = set()
-    if character.get("race_id"):
-        cursor.execute("SELECT name FROM RaceSpell WHERE r_id = %s", (character["race_id"],))
-        spell_names.update(row["name"] for row in cursor.fetchall())
-    if class_id:
-        cursor.execute("SELECT name FROM ClassSpell WHERE c_id = %s", (class_id,))
-        spell_names.update(row["name"] for row in cursor.fetchall())
-    if subclass_id:
-        cursor.execute("SELECT name FROM SubclassSpell WHERE sc_id = %s", (subclass_id,))
-        spell_names.update(row["name"] for row in cursor.fetchall())
-    spells = sorted(spell_names)
-
-    inventory = []
-    if character_id:
-        cursor.execute(
-            """
-            SELECT i.i_id, i.name, i.price,
-                   e.type AS equipment_type,
-                   w.damage AS weapon_damage,
-                   w.armor AS weapon_armor,
-                   w.effect AS weapon_effect
-            FROM Inventory AS inv
-            JOIN Item AS i ON i.i_id = inv.i_id
-            LEFT JOIN Equipment AS e ON e.i_id = i.i_id
-            LEFT JOIN Weapon AS w ON w.i_id = i.i_id
-            WHERE inv.b_id = %s
-            ORDER BY i.name
-            """,
-            (character_id,),
-        )
-        inventory = cursor.fetchall()
-
-    close(cursor, connection)
+    skills = repository.list_skills(class_id, subclass_id) if class_id and subclass_id else []
+    granted_skill_ids = {skill["skill_id"] for skill in skills}
+    spells = repository.list_spells(character.get("race_id"), class_id, subclass_id) if character.get("race_id") and class_id and subclass_id else []
+    inventory = repository.list_inventory(character_id, session["player_id"]) if character_id else []
+    catalog_items = repository.list_items()
 
     proficiency_bonus = 2
-    modifiers = {ability: ability_modifier(character[ability]) for ability in ABILITIES}
+    modifiers = {ability: (character[ability] - 10) // 2 for ability in ABILITIES}
 
     skill_modifiers = {}
     for skill in skills:
@@ -283,6 +168,7 @@ def load_sheet_data(character_id=None):
         "proficiency_bonus": proficiency_bonus,
         "spells": spells,
         "inventory": inventory,
+        "catalog_items": catalog_items,
     }
 
 
@@ -322,80 +208,39 @@ def character_sheet(character_id=None):
         else:
             error = None
 
-        connection = get_db_connection()
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("SELECT race_id FROM Race WHERE race_id = %s", (race_id,))
-        race = cursor.fetchone()
-        cursor.execute("SELECT sc_id, c_id FROM Subclass WHERE sc_id = %s", (subclass_id,))
-        subclass = cursor.fetchone()
+        races = repository.list_races()
+        subclasses = repository.list_all_subclasses()
 
-        if not race:
+        if not any(race["race_id"] == race_id for race in races):
             error = "Please choose a valid race."
+
+        subclass = next((row for row in subclasses if row["sc_id"] == subclass_id), None)
         if not subclass:
             error = "Please choose a valid subclass."
 
         if error:
-            close(cursor, connection)
             data = load_sheet_data(character_id)
             data.update(error=error, saved=False, character_id=character_id)
             return render_template("charSheet.html", **data)
 
         class_id = subclass["c_id"]
-        parameters = (
-            race_id,
-            class_id,
-            subclass_id,
-            name,
-            values["strength"],
-            values["dexterity"],
-            values["constitution"],
-            values["intelligence"],
-            values["wisdom"],
-            values["charisma"],
-            money,
-        )
+        values.update({
+            "name": name,
+            "race_id": race_id,
+            "class_id": class_id,
+            "subclass_id": subclass_id,
+            "money": money,
+        })
 
-        try:
-            if character_id:
-                cursor.execute(
-                    "SELECT b_id FROM Base WHERE b_id=%s AND p_id=%s",
-                    (character_id, session["player_id"]),
-                )
-                if not cursor.fetchone():
-                    close(cursor, connection)
-                    abort(404)
-
-                cursor.execute(
-                    """
-                    UPDATE Base
-                    SET race_id=%s, class_id=%s, subclass_id=%s, name=%s,
-                        strength=%s, dexterity=%s, constitution=%s,
-                        intelligence=%s, wisdom=%s, charisma=%s, money=%s
-                    WHERE b_id=%s AND p_id=%s
-                    """,
-                    parameters + (character_id, session["player_id"]),
-                )
-                connection.commit()
-                new_character_id = character_id
-            else:
-                cursor.execute("SELECT COALESCE(MAX(b_id), 0) + 1 AS next_id FROM Base")
-                new_character_id = cursor.fetchone()["next_id"]
-                cursor.execute(
-                    """
-                    INSERT INTO Base
-                    (b_id, p_id, race_id, class_id, subclass_id, name,
-                     strength, dexterity, constitution, intelligence,
-                     wisdom, charisma, money)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """,
-                    (new_character_id, session["player_id"] ) + parameters,
-                )
-                connection.commit()
-        except Exception:
-            connection.rollback()
-            raise
-        finally:
-            close(cursor, connection)
+        if character_id:
+            updated = repository.update_character(character_id, session["player_id"], values)
+            if not updated:
+                abort(404)
+            new_character_id = character_id
+        else:
+            new_character_id = repository.create_character(session["player_id"], values)
+            if not new_character_id:
+                abort(400)
 
         return redirect(url_for("character_sheet", character_id=new_character_id) + "?saved=1")
 
@@ -410,9 +255,168 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.route("/account", methods=["GET", "POST"])
+def account():
+    if "player_id" not in session:
+        return redirect(url_for("login"))
+
+    ensure_form_token()
+    error = None
+
+    if request.method == "POST":
+        if not valid_form_token():
+            abort(403)
+
+        action = request.form.get("action")
+        if action == "update_profile":
+            username = request.form.get("username", "").strip()
+            password = request.form.get("password", "")
+
+            if not username:
+                error = "Username is required."
+            elif username != session["username"] and repository.update_username(session["player_id"], username) != 1:
+                error = "Could not update the username."
+            elif password:
+                repository.update_password(session["account_id"], password)
+            if not error:
+                session["username"] = username
+                return redirect(url_for("account") + "?saved=1")
+
+        elif action == "delete_account":
+            repository.delete_account(session["player_id"], session["account_id"])
+            session.clear()
+            return redirect(url_for("login"))
+
+    profile = repository.get_account(session["player_id"])
+    return render_template(
+        "account.html",
+        profile=profile,
+        error=error,
+        saved=request.args.get("saved") == "1",
+    )
+
+
+@app.route("/catalog", methods=["GET", "POST"])
+def catalog():
+    if "player_id" not in session:
+        return redirect(url_for("login"))
+
+    ensure_form_token()
+    error = None
+
+    if request.method == "POST":
+        if not valid_form_token():
+            abort(403)
+
+        name = request.form.get("name", "").strip()
+        description = request.form.get("description", "").strip()
+        try:
+            price = int(request.form.get("price", ""))
+        except (TypeError, ValueError):
+            price = -1
+
+        if not name or len(name) > 30:
+            error = "Item name is required and must be 30 characters or fewer."
+        elif price < 0:
+            error = "Price must be zero or greater."
+        else:
+            repository.create_item({"name": name, "price": price, "description": description})
+            return redirect(url_for("catalog") + "?saved=1")
+
+    return render_template("catalog.html", items=repository.list_items(), error=error,
+                           saved=request.args.get("saved") == "1")
+
+
+@app.route("/catalog/<int:item_id>/update", methods=["POST"])
+def update_catalog_item(item_id):
+    if "player_id" not in session:
+        return redirect(url_for("login"))
+    if not valid_form_token():
+        abort(403)
+
+    name = request.form.get("name", "").strip()
+    description = request.form.get("description", "").strip()
+    try:
+        price = int(request.form.get("price", ""))
+    except (TypeError, ValueError):
+        abort(400)
+
+    if not name or len(name) > 30 or price < 0:
+        abort(400)
+
+    repository.update_item(item_id, {"name": name, "price": price, "description": description})
+    return redirect(url_for("catalog") + "?saved=1")
+
+
+@app.route("/catalog/<int:item_id>/delete", methods=["POST"])
+def delete_catalog_item(item_id):
+    if "player_id" not in session:
+        return redirect(url_for("login"))
+    if not valid_form_token():
+        abort(403)
+
+    repository.delete_item(item_id)
+    return redirect(url_for("catalog") + "?saved=1")
+
+
+@app.route("/character_sheet/<int:character_id>/delete", methods=["POST"])
+def delete_character(character_id):
+    if "player_id" not in session:
+        return redirect(url_for("login"))
+    if not valid_form_token():
+        abort(403)
+
+    repository.delete_character(character_id, session["player_id"])
+    return redirect(url_for("main"))
+
+
+@app.route("/character_sheet/<int:character_id>/inventory", methods=["POST"])
+def inventory_action(character_id):
+    if "player_id" not in session:
+        return redirect(url_for("login"))
+    if not valid_form_token():
+        abort(403)
+
+    item_id = int(request.form["item_id"])
+    action = request.form.get("action")
+
+    if action == "buy":
+        result = repository.buy_item(character_id, session["player_id"], item_id)
+        if result == "bought":
+            return redirect(url_for("character_sheet", character_id=character_id) + "?saved=1")
+        if result == "owned":
+            message = "owned=1"
+        elif result == "unavailable":
+            message = "unavailable=1"
+        else:
+            message = "invalid=1"
+        return redirect(url_for("character_sheet", character_id=character_id) + "?" + message)
+
+    if action == "remove":
+        repository.remove_inventory_item(character_id, session["player_id"], item_id)
+
+    return redirect(url_for("character_sheet", character_id=character_id) + "?saved=1")
+
+
+def empty_character():
+    return {
+        "name": "",
+        "race_id": None,
+        "class_id": None,
+        "subclass_id": None,
+        "money": 0,
+        "strength": 10,
+        "dexterity": 10,
+        "constitution": 10,
+        "intelligence": 10,
+        "wisdom": 10,
+        "charisma": 10,
+    }
+
+
+def ability_modifier(score):
+    return (score - 10) // 2
+
+
 if __name__ == '__main__':
-    connection = get_db_connection()
-    if connection.is_connected():
-        print("Successfully connected to database!")
-    connection.close()
     app.run(debug=True)

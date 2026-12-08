@@ -264,7 +264,7 @@
                       <strong>Spells</strong>
                       <ul>
                         {% for spell in spells %}
-                          <li>{{ spell }}</li>
+                          <li>{{ spell.name }}</li>
                         {% endfor %}
                       </ul>
                     </div>
@@ -355,6 +355,26 @@
                   </div>
                   <textarea name="equipment-notes" aria-label="Equipment list" placeholder="Equipment list here" data-browser-field></textarea>
                 </div>
+                {% if character_id is not none %}
+                    <div class="inventory-actions">
+                      {% for item in inventory %}
+                        <form method="post" action="{{ url_for('inventory_action', character_id=character_id) }}">
+                          <input type="hidden" name="form_token" value="{{ session.form_token }}">
+                          <input type="hidden" name="item_id" value="{{ item.i_id }}">
+                          <input type="hidden" name="action" value="remove">
+                          <button type="submit">Remove {{ item.name }}</button>
+                        </form>
+                      {% endfor %}
+                      {% for item in catalog_items %}
+                        <form method="post" action="{{ url_for('inventory_action', character_id=character_id) }}">
+                          <input type="hidden" name="form_token" value="{{ session.form_token }}">
+                          <input type="hidden" name="item_id" value="{{ item.i_id }}">
+                          <input type="hidden" name="action" value="buy">
+                          <button type="submit">Buy {{ item.name }}{% if item.price is not none %} ({{ item.price }}){% endif %}</button>
+                        </form>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
               </section>
             </section>
             <section>
@@ -380,5 +400,11 @@
             </section>
           </div>
         </form>
+        {% if character_id is not none %}
+            <form method="post" action="{{ url_for('delete_character', character_id=character_id) }}" onsubmit="return confirm('Delete this character?');">
+                <input type="hidden" name="form_token" value="{{ session.form_token }}">
+                <button type="submit">Delete Character</button>
+            </form>
+        {% endif %}
     </div>
 {% endblock %}
